@@ -1,0 +1,8 @@
+{
+  "manifest_version": 3,
+  "name": "PoE 2 Trade — проверка чтения",
+  "version": "0.2.0",
+  "permissions": ["activeTab", "scripting", "nativeMessaging"],
+  "background": {"service_worker":"worker.js","type":"module"},
+  "action": {"default_popup": "popup.html"}
+}
