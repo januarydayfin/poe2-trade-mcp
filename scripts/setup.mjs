@@ -1,6 +1,6 @@
 import {createHash, randomUUID} from 'node:crypto'
 import {spawnSync} from 'node:child_process'
-import {accessSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync,
+import {accessSync, constants, copyFileSync, lstatSync, mkdirSync,
   readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {dirname, join} from 'node:path'
@@ -58,8 +58,13 @@ function object(value, path) {
 }
 function parse(text, path) {
   if (text === undefined) return {}
-  try { return object(JSON.parse(text), path) }
+  let value
+  try { value = object(JSON.parse(text), path) }
   catch { throw Error(`Нужен корректный JSON без комментариев: ${path}. Файл не изменён.`) }
+  // Every colon outside a string is one property. JSON.parse drops duplicate keys.
+  const keys = s => s.replace(/"(?:[^"\\]|\\.)*"/g,'').split(':').length - 1
+  if (keys(text) !== keys(JSON.stringify(value))) throw Error(`Повторяющиеся ключи JSON: ${path}`)
+  return value
 }
 const quote = value => "'" + value.replaceAll("'", "'\\''") + "'"
 const json = value => JSON.stringify(value,null,2) + '\n'
@@ -80,19 +85,41 @@ function configureClient(client, config, entry) {
   }
 }
 
-function save({path, before, after, mode}) {
-  mkdirSync(dirname(path), {recursive:true,mode:0o700})
-  if (read(path) !== before) throw Error(`Файл изменился во время установки: ${path}`)
-  const tmp = `${path}.tmp-${randomUUID()}`
+function save(changes) {
+  const applied = []
+  const verify = ({path,before}) => {
+    if (read(path) !== before) throw Error(`Файл изменился во время установки: ${path}`)
+  }
+  changes.forEach(verify)
   try {
-    writeFileSync(tmp,after,{flag:'wx',mode})
-    if (before !== undefined) {
-      const backup = `${path}.bak-${randomUUID()}`
-      copyFileSync(path,backup,constants.COPYFILE_EXCL)
-      console.log(`Копия: ${backup}`)
+    for (const change of changes) {
+      const {path,before,after,mode} = change
+      mkdirSync(dirname(path), {recursive:true,mode:0o700})
+      change.tmp = `${path}.tmp-${randomUUID()}`
+      writeFileSync(change.tmp,after,{flag:'wx',mode})
+      if (before !== undefined) {
+        change.backup = `${path}.bak-${randomUUID()}`
+        copyFileSync(path,change.backup,constants.COPYFILE_EXCL)
+        console.log(`Копия: ${change.backup}`)
+      }
     }
-    renameSync(tmp,path)
-  } finally { rmSync(tmp,{force:true}) }
+    for (const change of changes) {
+      verify(change)
+      renameSync(change.tmp,change.path)
+      applied.push(change)
+    }
+  } catch (error) {
+    for (const {path,after,backup} of applied.reverse()) {
+      try {
+        if (read(path) !== after) throw Error('Файл изменён извне')
+        if (backup) renameSync(backup,path)
+        else rmSync(path)
+      } catch { console.error(`Не удалось откатить ${path}. Проверьте файл вручную.`) }
+    }
+    throw error
+  } finally {
+    for (const {tmp} of changes) if (tmp) rmSync(tmp,{force:true})
+  }
 }
 
 function build() {
@@ -131,7 +158,10 @@ async function setup() {
     build()
     console.log(`Откройте ${scheme}://extensions → Режим разработчика → Загрузить распакованное расширение.\nПапка: ${extension}`)
   }
-  for (const path of [main,native]) if (!existsSync(path)) throw Error(`Нет ${path}. Выполните ./setup.sh ${browser} ${client}`)
+  for (const path of [main,native]) {
+    if (!lstatSync(path,{throwIfNoEntry:false})?.isFile()) throw Error(`Нет файла ${path}. Выполните ./setup.sh ${browser} ${client}`)
+    accessSync(path,constants.R_OK)
+  }
   const id = check ? savedId : (await ask(`ID с карточки расширения [Enter = ${expectedId}]:`)) || expectedId
   if (!id || !/^[a-p]{32}$/.test(id)) throw Error(`Нужен ID из 32 букв a–p. Регистрация: ${manifestPath}`)
   if (id !== expectedId) {
@@ -152,7 +182,7 @@ async function setup() {
     console.log('Требуют настройки:\n'+changes.map(c=>c.path).join('\n'))
     if (check) throw Error(`Выполните ./setup.sh ${browser} ${client}`)
     await consent('Записать эти файлы с резервными копиями?')
-    for (const change of changes) save(change)
+    save(changes)
   }
   console.log('Настройки проверены. Откройте PoE 2 Trade → Подключить MCP. В клиенте вызовите check_auth: ожидается SIGNED_IN.')
 }

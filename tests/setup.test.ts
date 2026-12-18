@@ -28,6 +28,30 @@ function fixture(){
   return {home,cwd,id,config,manifest,run}
 }
 const args=['brave','opencode']
+test('concurrent config edit prevents browser registration',()=>{
+  const {run,cwd,config,id,manifest,home}=fixture()
+  writeFileSync(join(cwd,'bin/npm'),`#!/bin/sh\necho '{"other":true}' > opencode.json\n`)
+  expect(run(args,`${id}\ny\n`).status).toBe(1)
+  expect(existsSync(manifest)).toBe(false)
+  expect(existsSync(join(home,'.poe2-trade-mcp/launchers/brave.sh'))).toBe(false)
+  expect(json(config)).toEqual({other:true})
+})
+test('duplicate JSON keys rejected even when escaped',()=>{
+  const {run,config,id,manifest}=fixture()
+  const duplicate='{"mcp":{"servers":{"old":{}},"serv\\u0065rs":{}}}'
+  writeFileSync(config,duplicate)
+  expect(run(args,`${id}\ny\n`).status).toBe(1)
+  expect(readFileSync(config,'utf8')).toBe(duplicate)
+  expect(existsSync(manifest)).toBe(false)
+})
+test('a directory is not a compiled native host',()=>{
+  const {run,cwd,id}=fixture()
+  expect(run(args,`${id}\ny\n`).status).toBe(0)
+  const path=join(cwd,'dist/native.js')
+  rmSync(path)
+  mkdirSync(path)
+  expect(run(['--check',...args]).status).toBe(1)
+})
 const json=(path:string)=>JSON.parse(readFileSync(path,'utf8'))
 test('installs, quotes paths safely, preserves neighbors and checks without writing',()=>{
   const {cwd,id,config,manifest,run}=fixture()
