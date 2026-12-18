@@ -1,66 +1,40 @@
-# Подключение MCP-клиента
+# Настройка клиентов на macOS
 
-Сначала выполните [настройку расширения и Native Messaging](../README.md#установка-на-macos). Во всех клиентах используется один и тот же локальный сервер `stdio`. Выбор Chrome, Brave или Chromium не меняет конфигурацию клиента.
+`./setup.sh` предлагает выбор в терминале. Для прямого запуска укажите браузер и клиент, например `./setup.sh chrome claude-desktop`. Справка: `./setup.sh --help`.
 
-Из корня проекта получите **два абсолютных пути**:
+| Браузер | Аргумент | Страница расширений |
+|---|---|---|
+| Google Chrome | `chrome` | `chrome://extensions` |
+| Brave Stable | `brave` | `brave://extensions` |
+| Chromium | `chromium` | `chrome://extensions` |
+| Microsoft Edge | `edge` | `edge://extensions` |
+| Vivaldi | `vivaldi` | `vivaldi://extensions` |
 
-```sh
-command -v node
-pwd -P
-```
+| Клиент | Аргумент | Куда записывается `poe2-trade` | Как применить |
+|---|---|---|---|
+| [OpenCode v2](https://opencode.ai/docs/mcp-servers/) | `opencode` | `opencode.json` проекта | Откройте проект, проверьте `/mcps`, при необходимости `/reload`. |
+| [Claude Code](https://code.claude.com/docs/en/mcp) | `claude-code` | `.mcp.json` проекта | Подтвердите подключение в проекте, проверьте `/mcp`. |
+| [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | `claude-desktop` | `~/Library/Application Support/Claude/claude_desktop_config.json` | Перезапустите приложение. |
+| [Antigravity](https://antigravity.google/docs/mcp) | `antigravity` | `.agents/mcp_config.json` проекта | Откройте доверенную папку в клиенте с поддержкой конфигурации проекта. |
 
-В примерах замените `/ABS/NODE` на первый путь, `/ABS/PROJECT` — на второй. Проверьте наличие `dist/main.js` после `npm run build`. Файл `dist/native.js` запускает браузер, указывать его как MCP-сервер нельзя. Не заменяйте существующие настройки целиком: добавляйте только `poe2-trade` в соответствующий раздел.
+## Что делает установщик
 
-## OpenCode v2
+При установке выполняются `npm ci` и `npm run build`. Это обновляет `node_modules/` и `dist/` до запроса о записи настроек. Код запускается от вашего пользователя без `sudo`. После сверки ID скрипт показывает планируемые изменения. Подтверждение разрешает записать:
 
-В корне проекта создайте или дополните `opencode.json`. Для доступа из других проектов используйте пользовательский конфиг только по явному запросу владельца.
+- отдельный файл запуска `~/.poe2-trade-mcp/launchers/<браузер>.sh` с ID и путём Node.js;
+- `local.poe2_trade.json` в пользовательский каталог Native Messaging выбранного браузера;
+- запись `poe2-trade` в конфигурации выбранного клиента.
 
-```json
-{
-  "$schema": "https://opencode.ai/config.json",
-  "mcp": {
-    "servers": {
-      "poe2-trade": {
-        "type": "local",
-        "command": ["/ABS/NODE", "/ABS/PROJECT/dist/main.js"],
-        "environment": {"POE2_BROWSER": "extension"}
-      }
-    }
-  }
-}
-```
+Копии изменяемых файлов сохраняются рядом с суффиксом `.bak-…`. Остальные записи JSON сохраняются. Формат с комментариями не поддерживается. При переносе проекта или смене Node.js повторите установку. Для восстановления верните нужные резервные копии при отключённом сервере. Не отправляйте их в Git.
 
-Проверьте `/mcps`. Если список не обновился, выполните `/reload`. [Документация](https://opencode.ai/docs/mcp-servers/).
+У каждого браузера может быть свой ID. Скрипт предлагает значение, рассчитанное по пути `extension/`; **источник фактического ID — карточка расширения**. Если значения отличаются, проверьте папку и вставьте фактический ID. `--check` проверяет локальные файлы, но не читает профиль браузера. Старая ручная регистрация Chrome может работать и без нового файла запуска; для перехода на новую схему запустите установщик.
 
-## Claude Code
+## Если не подключается
 
-Выполните команду в корне проекта. Она подставит пути из текущего окружения:
+- **`CONNECT_EXTENSION`** — выполните `./setup.sh --check` для нужной пары. Откройте английский [Trade](https://www.pathofexile.com/trade2/search/poe2) и нажмите **Подключить MCP**. После обновления расширения перезагрузите его на странице расширений и подключите вкладку заново.
+- **`BUSY`** — завершите предыдущий запрос или отключите другой браузер. Все клиенты обращаются к `~/.poe2-trade-mcp/chrome.sock`. К нему могут обращаться процессы вашего пользователя.
+- **`CHALLENGE`, `LOGIN_REQUIRED`** — пройдите проверку и вход вручную. Не передавайте cookies агенту. Кнопка **Прочитать один лот** проверяет доступ к сайту отдельно от MCP.
+- **`RATE_LIMITED`** — дождитесь окончания паузы. **`EXPIRED`** — повторите поиск и выберите лот заново.
+- **`MANUAL`** — сверьте предмет и продавца на сайте. При **`UNKNOWN`** проверьте игру без повторной отправки.
 
-```sh
-claude mcp add --transport stdio --scope local poe2-trade -- "$(command -v node)" "$(pwd -P)/dist/main.js"
-```
-
-Проверьте `/mcp`. Если сервер уже определён в `.mcp.json`, используйте эту запись без повторного добавления. [Документация](https://code.claude.com/docs/en/mcp).
-
-## Claude Desktop
-
-Откройте **Settings → Developer → Edit Config**. Добавьте сервер в `mcpServers` файла `claude_desktop_config.json` и перезапустите Claude Desktop. [Документация](https://modelcontextprotocol.io/docs/develop/connect-local-servers).
-
-```json
-{
-  "mcpServers": {
-    "poe2-trade": {
-      "command": "/ABS/NODE",
-      "args": ["/ABS/PROJECT/dist/main.js"]
-    }
-  }
-}
-```
-
-## Antigravity
-
-Используйте тот же блок `mcpServers`, что для Claude Desktop. Для проекта — `.agents/mcp_config.json` в доверенной папке. Если версия клиента не поддерживает конфиг проекта, проверьте путь через **MCP → Copy Config File Path**. Выберите локального агента на этом Mac и перезапустите подключение. [Документация](https://antigravity.google/docs/mcp).
-
-## Проверка подключения
-
-Ожидаются девять инструментов: `check_auth`, `get_leagues`, `get_currencies`, `get_filters`, `search_items`, `get_page`, `get_item`, `check_listing`, `teleport`. Если список виден, но `check_auth` не возвращает `SIGNED_IN`, проверьте [связь с браузером](../README.md#диагностика). Для проверки поиска есть [готовый пример](../AGENTS.md#проверка-чтения).
+Живой поиск проверен в Chrome и OpenCode. Остальные сочетания проверены на временных конфигурациях. Реальная телепортация через MCP в тесты не входит.
