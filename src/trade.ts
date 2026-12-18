@@ -8,7 +8,7 @@ const row=z.object({
     account:z.object({name:z.string(),online:z.unknown().optional()}),price:z.object({amount:z.number(),currency:z.string()}).nullish(),
     fee:z.number().nullish(),hideout_token:z.string().optional()
   }),
-  item:z.object({name:z.string(),typeLine:z.string(),id:z.string().optional(),ilvl:z.number().optional(),
+  item:z.object({name:z.string(),typeLine:z.string(),baseType:z.string().optional(),id:z.string().optional(),ilvl:z.number().optional(),
     requirements:pairs,properties:pairs,rarity:z.string().optional()
   }).catchall(z.unknown())
 })
@@ -38,11 +38,29 @@ export function listing(raw:unknown){
     const n=parseFloat(String(p.values[0]?.[0]))
     if(Number.isFinite(n)) values[p.name]=n
   }
-  return {id,itemId:item.id,name:item.name,base:item.typeLine,rarity:item.rarity,requirements:fields(item.requirements),
+  return {id,itemId:item.id,name:item.name,base:item.typeLine,baseType:item.baseType,rarity:item.rarity,requirements:fields(item.requirements),
     properties:fields(item.properties),mods,values,seller:l.account.name,online:!!l.account.online,
     price:l.price??null,fee:l.fee??null,travel:!!l.hideout_token}
 }
 export type Listing=ReturnType<typeof listing>
+// Trade drops the original sort when opening a search link. Narrow the result
+// before navigation, then require the original listing ID independently.
+export function searchForListing(session:Session,league:string,item:Listing){
+  if(!item.price||!item.seller)throw new TradeError('MISSING_LISTING_DATA')
+  const {amount,currency}=item.price
+  const level=item.values.ilvl
+  return search(session,league,{
+    query:{
+      status:{option:'securable'},type:item.baseType||item.base,
+      stats:[{type:'and',filters:[]}],
+      filters:{
+        trade_filters:{filters:{account:{input:item.seller},price:{option:currency,min:amount,max:amount}}},
+        ...(level==null?{}:{type_filters:{filters:{ilvl:{min:level,max:level}}}})
+      }
+    },
+    sort:{price:'asc'}
+  })
+}
 export async function search(session:Session,league:string,query:object){
   const path='search/poe2/'+encodeURIComponent(league)
   const data=parse(z.object({id:z.string().regex(/^[\w-]+$/),result:z.array(z.string().regex(/^[a-f0-9]+$/)),total:z.number().optional()}),await session.request(path,query))

@@ -11,8 +11,15 @@ export async function inTrade(request) {
     const prompt=`Открыть поиск в этой вкладке и перейти в убежище?\n${item.name} ${item.base}\nПродавец: ${item.seller}\nЦена: ${item.price.amount} ${item.price.currency}\nЗолото: ${item.fee??'неизвестно'}`
     return {value:window.confirm(prompt)}
   }
+  if(op==='ready'||op==='travel'){
+    const leaguePath=url=>url.origin===origin&&!url.search&&!url.hash&&
+      /^\/trade2\/search\/poe2\/([^/]+)\/[\w-]+$/.exec(url.pathname)?.[1]
+    const league=leaguePath(new URL(request.url))
+    if(!league||league!==leaguePath(location)||!/^[a-f0-9]+$/.test(item.id)){
+      return {value:op==='ready'?false:'MANUAL'}
+    }
+  }
   if(op==='ready'){
-    if(location.href!==request.url||!/^[a-f0-9]+$/.test(item.id))return {value:false}
     const selector=`.row[data-id="${item.id}"]`
     if(document.querySelector(selector))return {value:true}
     return new Promise(resolve=>{
@@ -28,7 +35,7 @@ export async function inTrade(request) {
     })
   }
   if(op==='travel'){
-    if(location.href!==request.url||!/^[a-f0-9]+$/.test(item.id)||!request.currency)return {value:'MANUAL'}
+    if(!request.currency)return {value:'MANUAL'}
     const row=document.querySelector(`.row[data-id="${item.id}"]`)
     const seller=row?.querySelector('.right .info .profile-link')?.innerText.trim()
     const price=row?.querySelector('.right .price')?.innerText

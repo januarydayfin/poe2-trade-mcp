@@ -6,7 +6,7 @@ export class Travel {
   constructor(
     private refresh:(offer:Listing)=>Promise<Listing|undefined>,
     private confirm:(offer:Listing)=>Promise<boolean>,
-    private send:(offer:Listing)=>Promise<'REQUESTED'|'MANUAL'|'UNKNOWN'>
+    private send:(offer:Listing,url:string)=>Promise<'REQUESTED'|'MANUAL'|'UNKNOWN'>
   ){}
   async checkListing(offer:Listing){
     const fresh=await this.refresh(offer)
@@ -16,7 +16,7 @@ export class Travel {
     }
     return fresh.travel&&fresh.price?'AVAILABLE':'MANUAL'
   }
-  async teleport(offer:Listing){
+  async teleport(offer:Listing,url:string){
     if(this.busy)return 'BUSY'
     this.busy=true
     try{
@@ -25,7 +25,7 @@ export class Travel {
       if(!await this.confirm(offer).catch(()=>false))return 'CANCELLED'
       const after=await this.checkListing(offer)
       if(after!=='AVAILABLE')return after
-      return await this.send(offer).catch(()=>'UNKNOWN' as const)
+      return await this.send(offer,url).catch(()=>'UNKNOWN' as const)
     }finally{this.busy=false}
   }
 }

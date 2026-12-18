@@ -1,12 +1,12 @@
 import {TradeError,type Session} from './browser.js'
 import {getCatalog,type Catalog} from './catalog.js'
 import {compile,type SearchInput} from './query.js'
-import {search,details,type Listing} from './trade.js'
+import {search,searchForListing,details,type Listing} from './trade.js'
 import {Results} from './results.js'
 import {Travel} from './listing.js'
 import {confirmLocal,requestTravel} from './confirm.js'
 
-type Cursor=Awaited<ReturnType<typeof search>>&{pseudos:string[],offset:number}
+type Cursor=Awaited<ReturnType<typeof search>>&{league:string,pseudos:string[],offset:number}
 export class Market{
   private cached?:Catalog
   private results=new Results()
@@ -18,7 +18,7 @@ export class Market{
       return rows.find(row=>row.id===item.id)
     },
     async item=>confirmLocal(await this.session(),item),
-    async item=>requestTravel(await this.signedIn(),item,this.cursor(item).url,
+    async (item,url)=>requestTravel(await this.signedIn(),item,url,
       this.cached?.currencies.find(x=>x.id===item.price?.currency)?.text??'')
   )
   constructor(private session:()=>Promise<Session>){}
@@ -45,7 +45,7 @@ export class Market{
     if(input.sort)fields.push(input.sort.field)
     const pseudos=[...new Set(fields.filter(id=>id.startsWith('pseudo.')))]
     const page=this.results.save([],input.sort,input.preferred??[],result.total,result.url)
-    this.cursors.set(page.searchId,{...result,pseudos,offset:0})
+    this.cursors.set(page.searchId,{...result,league:input.league,pseudos,offset:0})
     if(this.cursors.size>20)this.cursors.delete(this.cursors.keys().next().value!)
     return this.getPage(page.searchId,1)
   }
@@ -72,6 +72,13 @@ export class Market{
   }
   async teleport(ref:string){
     const item=this.getItem(ref)
-    return {status:await this.travel.teleport(item),url:this.cursor(item).url}
+    const cursor=this.cursor(item)
+    if(!item.price||!item.travel)return {status:'MANUAL',url:cursor.url}
+    const target=await searchForListing(await this.signedIn(),cursor.league,item)
+    if(!target.ids.slice(0,10).includes(item.id)){
+      const status=await this.travel.checkListing(item)
+      return {status:status==='AVAILABLE'?'MANUAL':status,url:target.url,reason:'NOT_IN_FIRST_BATCH'}
+    }
+    return {status:await this.travel.teleport(item,target.url),url:target.url}
   }
 }

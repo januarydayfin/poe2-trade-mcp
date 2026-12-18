@@ -38,7 +38,8 @@ async function handle(request){
       const loaded=await new Promise(resolve=>{
         const finish=ok=>{clearTimeout(timeout);chrome.tabs.onUpdated.removeListener(listener);resolve(ok)}
         const listener=(id,change,updated)=>{
-          if(id===selected&&change.status==='complete')finish(updated.url===request.url)
+          // Trade can rewrite the query token. inTrade verifies league and row.
+          if(id===selected&&change.status==='complete')finish(!!updated.url?.startsWith(prefix))
         }
         const timeout=setTimeout(()=>finish(false),6500)
         chrome.tabs.onUpdated.addListener(listener)
