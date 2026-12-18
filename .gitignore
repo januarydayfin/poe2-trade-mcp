@@ -16,3 +16,5 @@ profile/
 cookies*.json
 storageState*.json
 local.poe2_trade.json
+*.bak-*
+*.tmp-*

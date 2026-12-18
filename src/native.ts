@@ -4,7 +4,9 @@ import {mkdir,chmod,unlink} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {directory,socketPath,frames,pack} from './protocol.js'
 
-if(process.argv[2]!=='chrome-extension://kfnhihoamjkmiddfijofcnaodkfihogm/')process.exit(1)
+// Keep the original direct Chrome registration working until setup.sh migrates it.
+const extensionId=process.env.POE2_EXTENSION_ID??'kfnhihoamjkmiddfijofcnaodkfihogm'
+if(!/^[a-p]{32}$/.test(extensionId)||process.argv[2]!==`chrome-extension://${extensionId}/`)process.exit(1)
 process.umask(0o077)
 await mkdir(directory,{recursive:true,mode:0o700})
 await chmod(directory,0o700)
