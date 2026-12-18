@@ -184,7 +184,7 @@ async function setup() {
     await consent('Записать эти файлы с резервными копиями?')
     save(changes)
   }
-  console.log('Настройки проверены. Откройте PoE 2 Trade → Подключить MCP. В клиенте вызовите check_auth: ожидается SIGNED_IN.')
+  console.log('Настройки проверены. В расширении нажмите «Открыть рынок» и включите свич MCP. В клиенте вызовите check_auth: ожидается SIGNED_IN.')
 }
 try { await setup() }
 catch (e) { console.error(e.message); process.exitCode = 1 }

@@ -1,17 +1,64 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
-<title>PoE 2 Trade</title>
+<title>PoE 2 Trade · MCP</title>
 <style>
-  body{width:310px;padding:12px;font:15px/1.4 system-ui;color:#eee;background:#20242b}
-  button{padding:9px 12px;border:0;border-radius:5px;background:#eec987;color:#201d18;font-weight:600}
-  output{display:block;white-space:pre-wrap;margin-top:12px;overflow-wrap:anywhere}
+  *{box-sizing:border-box}
+  body{
+    width:300px;margin:0;padding:14px;
+    font:14px/1.4 system-ui,-apple-system,sans-serif;
+    color:#ece7dc;background:#191c22;
+  }
+  .row{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:10px 12px;border-radius:8px;
+    background:#232730;border:1px solid #323744;
+  }
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  #brand-icon{width:28px;height:28px;flex:none;transition:filter .18s ease,opacity .18s ease}
+  #brand-icon[data-active="false"]{filter:grayscale(1);opacity:.68}
+  .titles{min-width:0}
+  .title{display:block;font-weight:600;font-size:14px;color:#f5ebd6}
+  output{
+    display:block;margin-top:2px;font-size:12px;line-height:1.35;
+    color:#a8b0bf;white-space:pre-wrap;overflow-wrap:anywhere;
+  }
+  .switch{position:relative;display:inline-block;width:44px;height:24px;flex:none}
+  .switch input{opacity:0;width:0;height:0;position:absolute}
+  .slider{
+    position:absolute;inset:0;cursor:pointer;border-radius:24px;
+    background:#3a404d;border:1px solid #4d5566;transition:background .18s ease,border-color .18s ease;
+  }
+  .slider::before{
+    content:"";position:absolute;width:18px;height:18px;left:2px;top:2px;
+    border-radius:50%;background:#d8dde6;transition:transform .18s ease,background .18s ease;
+  }
+  .switch input:checked + .slider{background:#c89d54;border-color:#e5be76}
+  .switch input:checked + .slider::before{transform:translateX(20px);background:#1b1710}
+  .switch input:focus-visible + .slider{outline:2px solid #eec987;outline-offset:2px}
+  .switch input:disabled + .slider{opacity:.55;cursor:wait}
+  #open-market{
+    width:100%;margin-top:10px;padding:9px 12px;cursor:pointer;
+    border:1px solid #4a3f2c;border-radius:7px;
+    background:#2a251d;color:#eec987;font:600 13px/1.2 system-ui,-apple-system,sans-serif;
+    transition:background .15s ease,border-color .15s ease;
+  }
+  #open-market:hover{background:#352e22;border-color:#6b593a}
+  #open-market:active{background:#231f18}
 </style>
-<strong>PoE 2 Trade · MCP</strong>
-<p>Связать текущую вкладку с локальным сервером до отключения или закрытия вкладки.</p>
-<button id="connect">Подключить MCP</button>
-<p>Один шлем до 45-го уровня и 1 Exalted Orb в лиге текущей вкладки. Без телепортации.</p>
-<button id="read">Прочитать один лот</button>
-<output aria-live="polite"></output>
+<div class="row">
+  <div class="brand">
+    <img id="brand-icon" src="icons/active-32.png" data-active="false" alt="">
+    <div class="titles">
+      <span class="title">PoE 2 Trade · MCP</span>
+      <output id="status" aria-live="polite">Проверяю…</output>
+    </div>
+  </div>
+  <label class="switch" title="Подключить MCP">
+    <input id="toggle" type="checkbox" role="switch" aria-label="Подключить MCP" disabled>
+    <span class="slider"></span>
+  </label>
+</div>
+<button id="open-market" type="button">Открыть рынок</button>
 <script type="module" src="popup.js"></script>
 </html>

@@ -1,7 +1,7 @@
 // Serialized by chrome.scripting, runs only on the user-selected Trade tab.
 export async function inTrade(request) {
   const origin='https://www.pathofexile.com'
-  if(location.origin!==origin||!location.pathname.startsWith('/trade2/search/poe2/'))return {error:'OPEN_TRADE'}
+  if(location.origin!==origin||!(location.pathname==='/trade2/search/poe2'||location.pathname.startsWith('/trade2/search/poe2/')))return {error:'OPEN_TRADE'}
   const text=document.title+'\n'+document.body.innerText.slice(0,500)
   if(/just a moment|один момент|security verification|verify you are human/i.test(text))return {error:'CHALLENGE'}
   if(!/LOG OUT|Logged in as/i.test(text))return {error:'LOGIN_REQUIRED'}
