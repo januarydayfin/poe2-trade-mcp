@@ -18,8 +18,8 @@ export class Market{
       return rows.find(row=>row.id===item.id)
     },
     async item=>confirmLocal(await this.session(),item),
-    async (item,url)=>requestTravel(await this.signedIn(),item,url,
-      this.cached?.currencies.find(x=>x.id===item.price?.currency)?.text??'')
+    async (item,url,queryId)=>requestTravel(await this.signedIn(),item,url,
+      this.cached?.currencies.find(x=>x.id===item.price?.currency)?.text??'',queryId)
   )
   constructor(private session:()=>Promise<Session>){}
   private async signedIn(){
@@ -74,11 +74,10 @@ export class Market{
     const item=this.getItem(ref)
     const cursor=this.cursor(item)
     if(!item.price||!item.travel)return {status:'MANUAL',url:cursor.url}
-    const target=await searchForListing(await this.signedIn(),cursor.league,item)
-    if(!target.ids.slice(0,10).includes(item.id)){
-      const status=await this.travel.checkListing(item)
-      return {status:status==='AVAILABLE'?'MANUAL':status,url:target.url,reason:'NOT_IN_FIRST_BATCH'}
-    }
-    return {status:await this.travel.teleport(item,target.url),url:target.url}
+    const target=await searchForListing(await this.signedIn(),cursor.league,item).catch(()=>undefined)
+    const matched=Boolean(target?.ids.includes(item.id))
+    const queryId=matched&&target?target.queryId:cursor.queryId
+    const url=target&&target.ids.slice(0,10).includes(item.id)?target.url:cursor.url
+    return {status:await this.travel.teleport(item,url,queryId),url}
   }
 }

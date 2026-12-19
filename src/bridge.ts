@@ -31,10 +31,10 @@ export function extensionSession(){
       approval=await exchange({op:'confirm',item})
       return typeof approval==='string'&&approval.length>0
     },
-    async travel(item:Listing,url:string,currency:string){
+    async travel(item:Listing,url:string,currency:string,queryId?:string){
       const ticket=approval
       approval=undefined
-      const result=await exchange({op:'travel',ticket,item,url,currency})
+      const result=await exchange({op:'travel',ticket,item,url,currency,queryId})
       if(result==='REQUESTED'||result==='MANUAL')return result
       return 'UNKNOWN' as const
     }

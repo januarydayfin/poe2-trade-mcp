@@ -31,9 +31,13 @@ export function matchesDisplay(item:Listing,currency:string,display:{seller:stri
   const expected=`${item.price.amount}×${currency}${item.fee==null?'':`Fee:${item.fee}`}`
   return compact(display.price).replace(/^(Asking|Exact)Price:/,'')===compact(expected)
 }
-export async function requestTravel(session:Session,item:Listing,url:string,currency:string){
-  if(!currency||!url.startsWith(origin+'/trade2/search/poe2/')||!/^[a-f0-9]+$/.test(item.id))return 'MANUAL'
-  if('travel' in session)return session.travel(item,url,currency)
+export async function requestTravel(session:Session,item:Listing,url:string,currency:string,queryId?:string){
+  if(!url.startsWith(origin+'/trade2/search/poe2/')||!/^[a-f0-9]+$/.test(item.id))return 'MANUAL'
+  if('travel' in session){
+    if(!queryId||!/^[\w-]+$/.test(queryId))return 'MANUAL'
+    return session.travel(item,url,currency,queryId)
+  }
+  if(!currency)return 'MANUAL'
   const page=await session.context.newPage()
   try{
     await page.goto(url,{waitUntil:'domcontentloaded',timeout:12000})

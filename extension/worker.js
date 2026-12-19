@@ -53,27 +53,10 @@ async function handle(request){
     const granted=approval
     approval=undefined
     if(!granted||granted.ticket!==request.ticket||granted.expires<Date.now()||
-      granted.item!==JSON.stringify(request.item))return {value:'MANUAL'}
-    const prefix=TRADE_ROOT+'/'
+      granted.item!==JSON.stringify(request.item)||
+      typeof request.queryId!=='string'||!/^[\w-]+$/.test(request.queryId))return {value:'MANUAL'}
     const tab=await chrome.tabs.get(tabId).catch(()=>undefined)
-    if(!isTradeUrl(tab?.url)||!request.url.startsWith(prefix)||
-      !new URL(request.url).href.startsWith(prefix))return {value:'MANUAL'}
-    if(tab.url!==request.url){
-      const selected=tabId
-      const loaded=await new Promise(resolve=>{
-        const finish=ok=>{clearTimeout(timeout);chrome.tabs.onUpdated.removeListener(listener);resolve(ok)}
-        const listener=(id,change,updated)=>{
-          // Trade can rewrite the query token. inTrade verifies league and row.
-          if(id===selected&&change.status==='complete')finish(!!updated.url?.startsWith(prefix))
-        }
-        const timeout=setTimeout(()=>finish(false),6500)
-        chrome.tabs.onUpdated.addListener(listener)
-        chrome.tabs.update(selected,{url:request.url}).catch(()=>finish(false))
-      })
-      if(!loaded||selected!==tabId)return {value:'MANUAL'}
-    }
-    const ready=await execute({...request,op:'ready'})
-    if(!ready.value||Date.now()>granted.expires)return {value:'MANUAL'}
+    if(!isTradeUrl(tab?.url))return {value:'MANUAL'}
   }
   const reply=await execute(request)
   if(reply.error==='RATE_LIMITED'){

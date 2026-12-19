@@ -64,7 +64,7 @@ test('worker syncs colored/grayscale icons and auto-disconnects when bound tab l
         return t
       })
     },
-    scripting:{executeScript:vi.fn(async()=>([{result:{value:true}}]))},
+    scripting:{executeScript:vi.fn(async({args}:{args:any[]})=>([{result:{value:args[0]?.op==='travel'?'REQUESTED':true}}]))},
     runtime:{
       onMessage,onStartup,onInstalled,connectNative,sendMessage,
       getURL:(p:string)=>`chrome-extension://test/${p}`,
@@ -96,19 +96,22 @@ test('worker syncs colored/grayscale icons and auto-disconnects when bound tab l
   expect(await callPopup({op:'status'})).toEqual({connected:true,tabId:7})
 
   const port=ports[0]
-  // Travel from root /trade2/search/poe2 tab navigates to focused listing URL
+  // Travel from root /trade2/search/poe2 tab executes direct whisper without navigating the tab
   const item={id:'abc',name:'Blood Clasp',base:'Solar Amulet',seller:'merchant',price:{amount:1,currency:'exalted'},fee:100}
   port.onMessage.emit({id:1,request:{op:'confirm',item}})
   await vi.advanceTimersByTimeAsync(10)
   const ticket=port.postMessage.mock.calls[0][0].reply.value
   expect(typeof ticket).toBe('string')
 
-  const targetUrl=TRADE_URL+'/Standard/focused'
-  port.onMessage.emit({id:2,request:{op:'travel',ticket,item,url:targetUrl,currency:'Exalted Orb'}})
+  port.onMessage.emit({id:2,request:{op:'travel',ticket,item,queryId:'focused'}})
   await vi.advanceTimersByTimeAsync(10)
-  onUpdated.emit(7,{status:'complete'},tabs.get(7))
+  expect(tabs.get(7)!.url).toBe(TRADE_URL)
+  expect(port.postMessage).toHaveBeenLastCalledWith({id:2,reply:{value:'REQUESTED'}})
+
+  // Replaying consumed ticket is rejected without running content script
+  port.onMessage.emit({id:3,request:{op:'travel',ticket,item,queryId:'focused'}})
   await vi.advanceTimersByTimeAsync(10)
-  expect(tabs.get(7)!.url).toBe(targetUrl)
+  expect(port.postMessage).toHaveBeenLastCalledWith({id:3,reply:{value:'MANUAL'}})
 
   // Cross-origin navigation strips tab.url under activeTab -> auto-disconnects & restores grayscale icon
   tabs.get(7)!.url=undefined
