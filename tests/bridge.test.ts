@@ -1,7 +1,32 @@
 import {expect,test,vi,afterEach} from 'vitest'
+import {spawnSync} from 'node:child_process'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {frames,pack,resolveSocketPath} from '../src/protocol.js'
+import {calcExpectedId} from '../scripts/setup.mjs'
 import {inTrade} from '../extension/trade.js'
 afterEach(()=>vi.unstubAllGlobals())
+test('native host requires explicit POE2_EXTENSION_ID without fallback',()=>{
+  const home=mkdtempSync(join(tmpdir(),'poe2-native-'))
+  try{
+    const id=calcExpectedId(join(process.cwd(),'extension'),'darwin')
+    const originArg=`chrome-extension://${id}/`
+    const envWithout={...process.env,HOME:home}
+    delete envWithout.POE2_EXTENSION_ID
+    const withoutEnv=spawnSync(process.execPath,['dist/native.js',originArg],{
+      env:envWithout,input:'',timeout:3000
+    })
+    expect(withoutEnv.status).toBe(1)
+
+    const withEnv=spawnSync(process.execPath,['dist/native.js',originArg],{
+      env:{...envWithout,POE2_EXTENSION_ID:id},input:'',timeout:3000
+    })
+    expect(withEnv.status).toBe(0)
+  }finally{
+    rmSync(home,{recursive:true,force:true})
+  }
+})
 test('resolveSocketPath uses Unix socket on macOS and ASCII user-scoped Named Pipe on Windows',()=>{
   expect(resolveSocketPath('darwin','/Users/alice')).toBe('/Users/alice/.poe2-trade-mcp/chrome.sock')
   const winUpper=resolveSocketPath('win32','C:\\Users\\Алиса Иванова')

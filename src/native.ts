@@ -1,11 +1,10 @@
-#!/opt/homebrew/bin/node
+#!/usr/bin/env node
 import {createServer,createConnection,type Socket} from 'node:net'
 import {mkdir,chmod,unlink} from 'node:fs/promises'
 import {randomUUID} from 'node:crypto'
 import {directory,socketPath,frames,pack} from './protocol.js'
 
-// Keep the original direct Chrome registration working until setup.sh migrates it.
-const extensionId=process.env.POE2_EXTENSION_ID??'kfnhihoamjkmiddfijofcnaodkfihogm'
+const extensionId=process.env.POE2_EXTENSION_ID??''
 if(!/^[a-p]{32}$/.test(extensionId)||process.argv[2]!==`chrome-extension://${extensionId}/`)process.exit(1)
 if(process.platform!=='win32'){
   process.umask(0o077)
