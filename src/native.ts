@@ -7,9 +7,11 @@ import {directory,socketPath,frames,pack} from './protocol.js'
 // Keep the original direct Chrome registration working until setup.sh migrates it.
 const extensionId=process.env.POE2_EXTENSION_ID??'kfnhihoamjkmiddfijofcnaodkfihogm'
 if(!/^[a-p]{32}$/.test(extensionId)||process.argv[2]!==`chrome-extension://${extensionId}/`)process.exit(1)
-process.umask(0o077)
-await mkdir(directory,{recursive:true,mode:0o700})
-await chmod(directory,0o700)
+if(process.platform!=='win32'){
+  process.umask(0o077)
+  await mkdir(directory,{recursive:true,mode:0o700})
+  await chmod(directory,0o700)
+}
 let pending:{id:string,socket:Socket}|undefined
 const server=createServer(socket=>{
   socket.setTimeout(55000,()=>socket.destroy())
@@ -41,6 +43,6 @@ server.on('error',()=>process.exit(1))
 const probe=createConnection(socketPath)
 probe.once('connect',()=>process.exit(1))
 probe.once('error',async error=>{
-  if('code' in error&&error.code==='ECONNREFUSED')await unlink(socketPath)
+  if(process.platform!=='win32'&&'code' in error&&error.code==='ECONNREFUSED')await unlink(socketPath)
   server.listen(socketPath)
 })

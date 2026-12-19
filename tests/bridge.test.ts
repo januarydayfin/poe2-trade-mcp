@@ -1,7 +1,16 @@
 import {expect,test,vi,afterEach} from 'vitest'
-import {frames,pack} from '../src/protocol.js'
+import {frames,pack,resolveSocketPath} from '../src/protocol.js'
 import {inTrade} from '../extension/trade.js'
 afterEach(()=>vi.unstubAllGlobals())
+test('resolveSocketPath uses Unix socket on macOS and ASCII user-scoped Named Pipe on Windows',()=>{
+  expect(resolveSocketPath('darwin','/Users/alice')).toBe('/Users/alice/.poe2-trade-mcp/chrome.sock')
+  const winUpper=resolveSocketPath('win32','C:\\Users\\Алиса Иванова')
+  const winLower=resolveSocketPath('win32','c:\\Users\\Алиса Иванова')
+  const winOther=resolveSocketPath('win32','C:\\Users\\Bob')
+  expect(winUpper).toMatch(/^\\\\\.\\pipe\\poe2-trade-mcp-[a-f0-9]{16}$/)
+  expect(winLower).toBe(winUpper)
+  expect(winOther).not.toBe(winUpper)
+})
 test('native frames tolerate split UTF-8 and multiple messages',()=>{
   const messages=[]
   const push=frames(x=>messages.push(x))

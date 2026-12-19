@@ -1,7 +1,16 @@
+import {createHash} from 'node:crypto'
 import {homedir} from 'node:os'
 import {join} from 'node:path'
+
 export const directory=join(homedir(),'.poe2-trade-mcp')
-export const socketPath=join(directory,'chrome.sock')
+export function resolveSocketPath(platform:NodeJS.Platform=process.platform,home=homedir()){
+  if(platform==='win32'){
+    const scope=createHash('sha256').update(home.toLowerCase()).digest('hex').slice(0,16)
+    return `\\\\.\\pipe\\poe2-trade-mcp-${scope}`
+  }
+  return join(home,'.poe2-trade-mcp','chrome.sock')
+}
+export const socketPath=resolveSocketPath()
 
 export function pack(data:unknown){
   const payload=Buffer.from(JSON.stringify(data))

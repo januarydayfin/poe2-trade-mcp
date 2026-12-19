@@ -4,6 +4,8 @@ import {copyFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,r
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createHash} from 'node:crypto'
+import {Readable,Writable} from 'node:stream'
+import {calcExpectedId,setup as runSetup} from '../scripts/setup.mjs'
 
 const temps:string[]=[]
 afterEach(()=>{for(const path of temps.splice(0))rmSync(path,{recursive:true,force:true})})
@@ -91,4 +93,113 @@ test.each([['chrome','claude-code','.mcp.json'],['edge','antigravity','.agents/m
   expect(result.status,result.stderr).toBe(0)
   expect(json(join(cwd,path)).mcpServers['poe2-trade'].args[0]).toBe(join(cwd,'dist/main.js'))
   expect(run(['--check',browser,client]).status).toBe(0)
+})
+
+test('Windows unpacked extension ID normalizes lowercase drive letter and hashes UTF-16LE',()=>{
+  expect(calcExpectedId('c:\\Users\\dev%1\\poe2\\extension','win32')).toBe('eghafdghmoeajfhpjbkdpchjmkckeadj')
+})
+
+test('Windows setup writes .cmd launcher, HKCU registry entry with localized reg query, and rolls back on failure',async()=>{
+  const {home,cwd,config}=fixture()
+  const regStore=join(home,'reg.json')
+  writeFileSync(regStore,'{}')
+  writeFileSync(join(cwd,'bin/cmd.exe'),`#!/bin/sh\nshift 3\nexec "$@"\n`,{mode:0o700})
+  writeFileSync(join(cwd,'bin/npm.cmd'),`#!/bin/sh\necho "$*" >> calls\n`,{mode:0o700})
+  writeFileSync(join(cwd,'bin/reg'),`#!/usr/bin/env node
+import {readFileSync,writeFileSync} from 'node:fs'
+const store=${JSON.stringify(regStore)}
+const db=JSON.parse(readFileSync(store,'utf8'))
+const [op,key,...rest]=process.argv.slice(2)
+if(op==='query'){
+  if(!(key in db))process.exit(1)
+  console.log('\\r\\n'+key+'\\r\\n    (По умолчанию)    REG_SZ    '+db[key]+'\\r\\n')
+}else if(op==='add'){
+  const d=rest.indexOf('/d')
+  db[key]=rest[d+1]
+  writeFileSync(store,JSON.stringify(db))
+}else if(op==='delete'){
+  delete db[key]
+  writeFileSync(store,JSON.stringify(db))
+}else process.exit(2)
+`,{mode:0o700})
+
+  const env={...process.env,HOME:home,APPDATA:join(home,'AppData/Roaming'),PATH:join(cwd,'bin')+':'+process.env.PATH}
+  const execPath='C:\\Program Files\\nodejs%1\\node.exe'
+  const id=calcExpectedId(join(cwd,'extension'),'win32')
+  const regKey='HKCU\\SOFTWARE\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\local.poe2_trade'
+  const hostFile=join(home,'.poe2-trade-mcp/hosts/brave.json')
+  const launcherFile=join(home,'.poe2-trade-mcp/launchers/brave.cmd')
+
+  const invoke=(argv:string[],stdinText='')=>runSetup({
+    argv,cwd,home,platform:'win32',execPath,env,
+    stdin:Readable.from([stdinText]),
+    stdout:new Writable({write(_c,_e,cb){cb()}})
+  })
+
+  await expect(invoke(['--check','brave','opencode'])).rejects.toThrow()
+  await invoke(['brave','opencode'],`\ny\n`)
+
+  expect(json(regStore)[regKey]).toBe(hostFile)
+  expect(json(hostFile)).toEqual({
+    name:'local.poe2_trade',
+    description:'PoE 2 Trade MCP',
+    path:launcherFile,
+    type:'stdio',
+    allowed_origins:[`chrome-extension://${id}/`]
+  })
+  const cmdText=readFileSync(launcherFile,'utf8')
+  expect(cmdText).toContain('@echo off\r\n')
+  expect(cmdText).toContain(`set "POE2_EXTENSION_ID=${id}"\r\n`)
+  expect(cmdText).toContain(`"C:\\Program Files\\nodejs%%1\\node.exe" "${join(cwd,'dist/native.js')}" %*\r\n`)
+  expect(json(config).mcp.servers['poe2-trade'].command).toEqual([execPath,join(cwd,'dist/main.js')])
+
+  // --check passes against localized Russian reg query output, fails if registry points elsewhere
+  await invoke(['--check','brave','opencode'])
+  writeFileSync(regStore,JSON.stringify({[regKey]:'C:\\wrong.json'}))
+  await expect(invoke(['--check','brave','opencode'])).rejects.toThrow()
+
+  // Concurrent config edit during confirm leaves registry and launcher untouched
+  writeFileSync(regStore,'{}')
+  rmSync(config,{force:true})
+  rmSync(hostFile,{force:true})
+  rmSync(launcherFile,{force:true})
+  writeFileSync(join(cwd,'bin/npm.cmd'),`#!/bin/sh\necho '{"concurrent":true}' > "${config}"\n`,{mode:0o700})
+  await expect(invoke(['brave','opencode'],`\ny\n`)).rejects.toThrow()
+  expect(json(regStore)[regKey]).toBeUndefined()
+  expect(existsSync(launcherFile)).toBe(false)
+  expect(json(config)).toEqual({concurrent:true})
+
+  // Registry write failure rolls back already-written launcher, host manifest and client config
+  writeFileSync(join(cwd,'bin/npm.cmd'),`#!/bin/sh\necho "$*" >> calls\n`,{mode:0o700})
+  writeFileSync(join(cwd,'bin/reg-fail'),`#!/bin/sh\nexit 1\n`,{mode:0o700})
+  const failEnv={...env,FAIL_REG:'1'}
+  writeFileSync(join(cwd,'bin/reg'),`#!/usr/bin/env node
+import {readFileSync,writeFileSync} from 'node:fs'
+const store=${JSON.stringify(regStore)}
+const db=JSON.parse(readFileSync(store,'utf8'))
+const [op,key,...rest]=process.argv.slice(2)
+if(op==='query'){
+  if(!(key in db))process.exit(1)
+  console.log('\\r\\n'+key+'\\r\\n    (По умолчанию)    REG_SZ    '+db[key]+'\\r\\n')
+}else if(op==='add'){
+  if(process.env.FAIL_REG==='1')process.exit(1)
+  const d=rest.indexOf('/d')
+  db[key]=rest[d+1]
+  writeFileSync(store,JSON.stringify(db))
+}else if(op==='delete'){
+  delete db[key]
+  writeFileSync(store,JSON.stringify(db))
+}else process.exit(2)
+`,{mode:0o700})
+  await expect(runSetup({
+    argv:['brave','opencode'],cwd,home,platform:'win32',execPath,env:failEnv,
+    stdin:Readable.from(['\ny\n']),stdout:new Writable({write(_c,_e,cb){cb()}})
+  })).rejects.toThrow()
+  expect(existsSync(launcherFile)).toBe(false)
+  expect(existsSync(hostFile)).toBe(false)
+  expect(json(config)).toEqual({concurrent:true})
+
+  // Claude Desktop on Windows uses %APPDATA%/Claude/claude_desktop_config.json
+  await invoke(['chrome','claude-desktop'],`\ny\n`)
+  expect(json(join(home,'AppData/Roaming/Claude/claude_desktop_config.json')).mcpServers['poe2-trade'].command).toBe(execPath)
 })

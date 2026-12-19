@@ -4,7 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "tsc && chmod 700 dist/native.js",
+    "build": "tsc && node -e \"fs.chmodSync('dist/native.js',0o700)\"",
     "test": "vitest run",
     "smoke:read": "tsx scripts/read-smoke.ts",
     "start": "node dist/main.js"
