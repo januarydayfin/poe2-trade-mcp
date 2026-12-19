@@ -9,11 +9,17 @@ import {fileURLToPath} from 'node:url'
 import {isDeepStrictEqual} from 'node:util'
 
 const browsers = {
-  chrome: {darwin: 'Google/Chrome', win32: 'HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts', scheme: 'chrome'},
-  brave: {darwin: 'BraveSoftware/Brave-Browser', win32: 'HKCU\\SOFTWARE\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts', scheme: 'brave'},
-  chromium: {darwin: 'Chromium', win32: 'HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts', scheme: 'chrome'},
-  edge: {darwin: 'Microsoft Edge', win32: 'HKCU\\SOFTWARE\\Microsoft\\Edge\\NativeMessagingHosts', scheme: 'edge'},
-  vivaldi: {darwin: 'Vivaldi', win32: 'HKCU\\SOFTWARE\\Vivaldi\\NativeMessagingHosts', scheme: 'vivaldi'}
+  chrome: {darwin: 'Google/Chrome', win32: ['HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts'], scheme: 'chrome'},
+  // Brave on Windows looks up native messaging hosts through Chromium/Chrome registry
+  // keys (and not BraveSoftware\Brave-Browser), so register the manifest in all of them.
+  brave: {darwin: 'BraveSoftware/Brave-Browser', win32: [
+    'HKCU\\SOFTWARE\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts',
+    'HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts',
+    'HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts'
+  ], scheme: 'brave'},
+  chromium: {darwin: 'Chromium', win32: ['HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts'], scheme: 'chrome'},
+  edge: {darwin: 'Microsoft Edge', win32: ['HKCU\\SOFTWARE\\Microsoft\\Edge\\NativeMessagingHosts'], scheme: 'edge'},
+  vivaldi: {darwin: 'Vivaldi', win32: ['HKCU\\SOFTWARE\\Vivaldi\\NativeMessagingHosts'], scheme: 'vivaldi'}
 }
 const hostName = 'local.poe2_trade'
 
@@ -82,16 +88,17 @@ function configureClient(client, clients, config, entry) {
   }
 }
 
-function save(changes, regChange) {
+function save(changes, regChanges = []) {
   const applied = []
-  let regApplied = false
+  const regApplied = []
   const verify = ({path, before}) => {
     if (read(path) !== before) throw Error(`Файл изменился во время установки: ${path}`)
   }
-  changes.forEach(verify)
-  if (regChange && readRegistry(regChange.regKey, regChange.env) !== regChange.before) {
-    throw Error(`Ключ реестра изменился во время установки: ${regChange.regKey}`)
+  const verifyReg = ({regKey, before, env}) => {
+    if (readRegistry(regKey, env) !== before) throw Error(`Ключ реестра изменился во время установки: ${regKey}`)
   }
+  changes.forEach(verify)
+  regChanges.forEach(verifyReg)
   try {
     for (const change of changes) {
       const {path, before, after, mode} = change
@@ -109,14 +116,15 @@ function save(changes, regChange) {
       renameSync(change.tmp, change.path)
       applied.push(change)
     }
-    if (regChange) {
+    for (const regChange of regChanges) {
+      verifyReg(regChange)
       writeRegistry(regChange.regKey, regChange.after, regChange.env)
-      regApplied = true
+      regApplied.push(regChange)
     }
   } catch (error) {
-    if (regApplied && regChange) {
-      try { writeRegistry(regChange.regKey, regChange.before, regChange.env) }
-      catch { console.error(`Не удалось откатить ключ реестра ${regChange.regKey}`) }
+    for (const {regKey, before, env} of regApplied.reverse()) {
+      try { writeRegistry(regKey, before, env) }
+      catch { console.error(`Не удалось откатить ключ реестра ${regKey}`) }
     }
     for (const {path, after, backup} of applied.reverse()) {
       try {
@@ -200,7 +208,7 @@ export async function setup({
       ? join(home, '.poe2-trade-mcp', 'hosts', browser + '.json')
       : join(home, 'Library', 'Application Support', spec.darwin, 'NativeMessagingHosts', hostName + '.json')
     const launcher = join(home, '.poe2-trade-mcp', 'launchers', browser + (isWin ? '.cmd' : '.sh'))
-    const regKey = isWin ? `${spec.win32}\\${hostName}` : undefined
+    const regKeys = isWin ? spec.win32.map(base => `${base}\\${hostName}`) : []
     const configPath = clients[client]
     const original = read(configPath)
     const config = parse(original, configPath)
@@ -241,16 +249,18 @@ export async function setup({
     if (!isDeepStrictEqual(registered, manifest)) changes.push({path: manifestPath, before: hostText, after: json(manifest), mode: 0o600})
     if (!isDeepStrictEqual(parse(original, configPath), config)) changes.push({path: configPath, before: original, after: json(config), mode: 0o600})
 
-    const beforeReg = isWin ? readRegistry(regKey, env) : undefined
-    const regChange = isWin && beforeReg !== manifestPath ? {regKey, before: beforeReg, after: manifestPath, env} : undefined
-    const planned = [...changes.map(c => c.path), ...(regChange ? [regKey] : [])]
+    const regChanges = isWin
+      ? regKeys.map(regKey => ({regKey, before: readRegistry(regKey, env), after: manifestPath, env}))
+        .filter(change => change.before !== change.after)
+      : []
+    const planned = [...changes.map(c => c.path), ...regChanges.map(change => change.regKey)]
 
     console.log(`${browser} → ${client}; ID: ${id}`)
     if (planned.length) {
       console.log('Требуют настройки:\n' + planned.join('\n'))
       if (check) throw Error(`Выполните ${runner} ${browser} ${client}`)
       await consent('Записать эти файлы с резервными копиями?')
-      save(changes, regChange)
+      save(changes, regChanges)
     }
     console.log('Настройки проверены. В расширении нажмите «Открыть рынок» и включите свич MCP. В клиенте вызовите check_auth: ожидается SIGNED_IN.')
   } finally {

@@ -7,7 +7,7 @@
 | Браузер | Аргумент | Страница расширений | Регистрация Native Messaging (Windows `HKCU`) |
 |---|---|---|---|
 | Google Chrome | `chrome` | `chrome://extensions` | `HKCU\SOFTWARE\Google\Chrome\NativeMessagingHosts\local.poe2_trade` |
-| Brave Stable | `brave` | `brave://extensions` | `HKCU\SOFTWARE\BraveSoftware\Brave-Browser\NativeMessagingHosts\local.poe2_trade` |
+| Brave Stable | `brave` | `brave://extensions` | `HKCU\SOFTWARE\BraveSoftware\Brave-Browser\NativeMessagingHosts\local.poe2_trade`, а также `HKCU\SOFTWARE\Chromium\NativeMessagingHosts\local.poe2_trade` и `HKCU\SOFTWARE\Google\Chrome\NativeMessagingHosts\local.poe2_trade` (Brave на Windows ищет хост в ключах Chromium/Chrome) |
 | Chromium | `chromium` | `chrome://extensions` | `HKCU\SOFTWARE\Chromium\NativeMessagingHosts\local.poe2_trade` |
 | Microsoft Edge | `edge` | `edge://extensions` | `HKCU\SOFTWARE\Microsoft\Edge\NativeMessagingHosts\local.poe2_trade` |
 | Vivaldi | `vivaldi` | `vivaldi://extensions` | `HKCU\SOFTWARE\Vivaldi\NativeMessagingHosts\local.poe2_trade` |
@@ -30,10 +30,10 @@
 - **Windows:**
   - файл запуска `%USERPROFILE%\.poe2-trade-mcp\launchers\<браузер>.cmd` с ID и путём `node.exe`;
   - манифест `%USERPROFILE%\.poe2-trade-mcp\hosts\<браузер>.json`;
-  - строковое значение по умолчанию в реестре `HKCU\SOFTWARE\<Браузер>\NativeMessagingHosts\local.poe2_trade` (через штатный `reg.exe`);
+  - строковое значение по умолчанию в реестре `HKCU` (см. таблицу выше, через штатный `reg.exe`);
   - запись `poe2-trade` в конфигурации выбранного клиента.
 
-Копии изменяемых файлов сохраняются рядом с суффиксом `.bak-…`. При ошибке записи скрипт откатывает изменённые файлы и ключ реестра. Остальные записи JSON сохраняются. Формат с комментариями не поддерживается. При переносе папки проекта или смене пути к Node.js повторите установку. Не отправляйте локальные конфиги и `.bak-…` в Git.
+Копии изменяемых файлов сохраняются рядом с суффиксом `.bak-…`. При ошибке записи скрипт откатывает изменённые файлы и ключи реестра. Остальные записи JSON сохраняются. Формат с комментариями не поддерживается. При переносе папки проекта или смене пути к Node.js повторите установку. Не отправляйте локальные конфиги и `.bak-…` в Git.
 
 У каждого браузера может быть свой ID. Скрипт предлагает значение, рассчитанное по пути `extension/` (UTF-8 на macOS, UTF-16LE с нормализацией буквы диска на Windows); **источник фактического ID — карточка расширения**. Если значения отличаются, проверьте папку и вставьте фактический ID. `--check` проверяет локальные файлы и ключ реестра без записи.
 

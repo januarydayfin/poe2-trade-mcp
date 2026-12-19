@@ -127,6 +127,12 @@ if(op==='query'){
   const execPath='C:\\Program Files\\nodejs%1\\node.exe'
   const id=calcExpectedId(join(cwd,'extension'),'win32')
   const regKey='HKCU\\SOFTWARE\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts\\local.poe2_trade'
+  // Brave on Windows looks up Native Messaging hosts under Chromium/Chrome registry keys.
+  const braveRegKeys=[
+    regKey,
+    'HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts\\local.poe2_trade',
+    'HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts\\local.poe2_trade'
+  ]
   const hostFile=join(home,'.poe2-trade-mcp/hosts/brave.json')
   const launcherFile=join(home,'.poe2-trade-mcp/launchers/brave.cmd')
 
@@ -139,7 +145,7 @@ if(op==='query'){
   await expect(invoke(['--check','brave','opencode'])).rejects.toThrow()
   await invoke(['brave','opencode'],`\ny\n`)
 
-  expect(json(regStore)[regKey]).toBe(hostFile)
+  for(const key of braveRegKeys) expect(json(regStore)[key]).toBe(hostFile)
   expect(json(hostFile)).toEqual({
     name:'local.poe2_trade',
     description:'PoE 2 Trade MCP',
@@ -153,10 +159,13 @@ if(op==='query'){
   expect(cmdText).toContain(`"C:\\Program Files\\nodejs%%1\\node.exe" "${join(cwd,'dist/native.js')}" %*\r\n`)
   expect(json(config).mcp.servers['poe2-trade'].command).toEqual([execPath,join(cwd,'dist/main.js')])
 
-  // --check passes against localized Russian reg query output, fails if registry points elsewhere
+  // --check passes against localized Russian reg query output, fails if any registry key points elsewhere
   await invoke(['--check','brave','opencode'])
-  writeFileSync(regStore,JSON.stringify({[regKey]:'C:\\wrong.json'}))
-  await expect(invoke(['--check','brave','opencode'])).rejects.toThrow()
+  const installed=json(regStore)
+  for(const key of braveRegKeys){
+    writeFileSync(regStore,JSON.stringify({...installed,[key]:'C:\\wrong.json'}))
+    await expect(invoke(['--check','brave','opencode'])).rejects.toThrow()
+  }
 
   // Concurrent config edit during confirm leaves registry and launcher untouched
   writeFileSync(regStore,'{}')
@@ -165,14 +174,14 @@ if(op==='query'){
   rmSync(launcherFile,{force:true})
   writeFileSync(join(cwd,'bin/npm.cmd'),`#!/bin/sh\necho '{"concurrent":true}' > "${config}"\n`,{mode:0o700})
   await expect(invoke(['brave','opencode'],`\ny\n`)).rejects.toThrow()
-  expect(json(regStore)[regKey]).toBeUndefined()
+  for(const key of braveRegKeys) expect(json(regStore)[key]).toBeUndefined()
   expect(existsSync(launcherFile)).toBe(false)
   expect(json(config)).toEqual({concurrent:true})
 
-  // Registry write failure rolls back already-written launcher, host manifest and client config
+  // Partial registry write failure rolls back earlier registry keys plus launcher, host manifest and client config
   writeFileSync(join(cwd,'bin/npm.cmd'),`#!/bin/sh\necho "$*" >> calls\n`,{mode:0o700})
-  writeFileSync(join(cwd,'bin/reg-fail'),`#!/bin/sh\nexit 1\n`,{mode:0o700})
-  const failEnv={...env,FAIL_REG:'1'}
+  writeFileSync(regStore,JSON.stringify({[braveRegKeys[0]]:'C:\\previous.json'}))
+  const failEnv={...env,FAIL_REG_KEY:braveRegKeys[1]}
   writeFileSync(join(cwd,'bin/reg'),`#!/usr/bin/env node
 import {readFileSync,writeFileSync} from 'node:fs'
 const store=${JSON.stringify(regStore)}
@@ -182,7 +191,7 @@ if(op==='query'){
   if(!(key in db))process.exit(1)
   console.log('\\r\\n'+key+'\\r\\n    (По умолчанию)    REG_SZ    '+db[key]+'\\r\\n')
 }else if(op==='add'){
-  if(process.env.FAIL_REG==='1')process.exit(1)
+  if(process.env.FAIL_REG_KEY===key)process.exit(1)
   const d=rest.indexOf('/d')
   db[key]=rest[d+1]
   writeFileSync(store,JSON.stringify(db))
@@ -195,6 +204,9 @@ if(op==='query'){
     argv:['brave','opencode'],cwd,home,platform:'win32',execPath,env:failEnv,
     stdin:Readable.from(['\ny\n']),stdout:new Writable({write(_c,_e,cb){cb()}})
   })).rejects.toThrow()
+  expect(json(regStore)[braveRegKeys[0]]).toBe('C:\\previous.json')
+  expect(json(regStore)[braveRegKeys[1]]).toBeUndefined()
+  expect(json(regStore)[braveRegKeys[2]]).toBeUndefined()
   expect(existsSync(launcherFile)).toBe(false)
   expect(existsSync(hostFile)).toBe(false)
   expect(json(config)).toEqual({concurrent:true})
