@@ -211,6 +211,17 @@ if(op==='query'){
   expect(existsSync(hostFile)).toBe(false)
   expect(json(config)).toEqual({concurrent:true})
 
+  // Vivaldi on Windows also looks up Native Messaging hosts under Chromium/Chrome registry keys
+  writeFileSync(regStore,'{}')
+  await invoke(['vivaldi','opencode'],`\ny\n`)
+  const vivaldiHost=join(home,'.poe2-trade-mcp/hosts/vivaldi.json')
+  for(const key of [
+    'HKCU\\SOFTWARE\\Vivaldi\\NativeMessagingHosts\\local.poe2_trade',
+    'HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts\\local.poe2_trade',
+    'HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts\\local.poe2_trade'
+  ]) expect(json(regStore)[key]).toBe(vivaldiHost)
+  await invoke(['--check','vivaldi','opencode'])
+
   // Claude Desktop on Windows uses %APPDATA%/Claude/claude_desktop_config.json
   await invoke(['chrome','claude-desktop'],`\ny\n`)
   expect(json(join(home,'AppData/Roaming/Claude/claude_desktop_config.json')).mcpServers['poe2-trade'].command).toBe(execPath)

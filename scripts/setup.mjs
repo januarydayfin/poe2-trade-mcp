@@ -10,8 +10,7 @@ import {isDeepStrictEqual} from 'node:util'
 
 const browsers = {
   chrome: {darwin: 'Google/Chrome', win32: ['HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts'], scheme: 'chrome'},
-  // Brave on Windows looks up native messaging hosts through Chromium/Chrome registry
-  // keys (and not BraveSoftware\Brave-Browser), so register the manifest in all of them.
+  // Brave and Vivaldi on Windows use Chromium's unpatched registry lookup (Chromium -> Google\Chrome).
   brave: {darwin: 'BraveSoftware/Brave-Browser', win32: [
     'HKCU\\SOFTWARE\\BraveSoftware\\Brave-Browser\\NativeMessagingHosts',
     'HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts',
@@ -19,7 +18,11 @@ const browsers = {
   ], scheme: 'brave'},
   chromium: {darwin: 'Chromium', win32: ['HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts'], scheme: 'chrome'},
   edge: {darwin: 'Microsoft Edge', win32: ['HKCU\\SOFTWARE\\Microsoft\\Edge\\NativeMessagingHosts'], scheme: 'edge'},
-  vivaldi: {darwin: 'Vivaldi', win32: ['HKCU\\SOFTWARE\\Vivaldi\\NativeMessagingHosts'], scheme: 'vivaldi'}
+  vivaldi: {darwin: 'Vivaldi', win32: [
+    'HKCU\\SOFTWARE\\Vivaldi\\NativeMessagingHosts',
+    'HKCU\\SOFTWARE\\Chromium\\NativeMessagingHosts',
+    'HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts'
+  ], scheme: 'vivaldi'}
 }
 const hostName = 'local.poe2_trade'
 

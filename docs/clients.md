@@ -10,7 +10,7 @@
 | Brave Stable | `brave` | `brave://extensions` | `HKCU\SOFTWARE\BraveSoftware\Brave-Browser\NativeMessagingHosts\local.poe2_trade`, а также `HKCU\SOFTWARE\Chromium\NativeMessagingHosts\local.poe2_trade` и `HKCU\SOFTWARE\Google\Chrome\NativeMessagingHosts\local.poe2_trade` (Brave на Windows ищет хост в ключах Chromium/Chrome) |
 | Chromium | `chromium` | `chrome://extensions` | `HKCU\SOFTWARE\Chromium\NativeMessagingHosts\local.poe2_trade` |
 | Microsoft Edge | `edge` | `edge://extensions` | `HKCU\SOFTWARE\Microsoft\Edge\NativeMessagingHosts\local.poe2_trade` |
-| Vivaldi | `vivaldi` | `vivaldi://extensions` | `HKCU\SOFTWARE\Vivaldi\NativeMessagingHosts\local.poe2_trade` |
+| Vivaldi | `vivaldi` | `vivaldi://extensions` | `HKCU\SOFTWARE\Vivaldi\NativeMessagingHosts\local.poe2_trade`, а также `HKCU\SOFTWARE\Chromium\NativeMessagingHosts\local.poe2_trade` и `HKCU\SOFTWARE\Google\Chrome\NativeMessagingHosts\local.poe2_trade` (Vivaldi на Windows ищет хост в ключах Chromium/Chrome) |
 
 | Клиент | Аргумент | Куда записывается `poe2-trade` | Как применить |
 |---|---|---|---|
